@@ -41,5 +41,5 @@ Gem::Specification.new do |s|
   # CURLOPT_PROXYHEADER. Callers install typhoeus themselves.
   s.add_development_dependency 'ethon', '>= 0.19.1', '< 0.20'
   s.add_development_dependency 'typhoeus', '~> 1.7'
-  s.add_development_dependency 'webmock', '~> 3.18'
+  s.add_development_dependency 'webmock', '~> 4.1'
 end
