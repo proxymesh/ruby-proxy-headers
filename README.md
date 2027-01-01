@@ -92,7 +92,7 @@ res = conn.get('https://api.ipify.org?format=json')
 puts res.headers['X-ProxyMesh-IP']
 ```
 
-Uses the registered adapter `:ruby_proxy_headers_net_http`, which copies `x-proxymesh-*` **proxy response headers** from the CONNECT request into Faraday’s response headers.
+Uses the registered adapter `:ruby_proxy_headers_net_http`, which merges **proxy response headers** from the CONNECT request into Faraday’s response headers. `Set-Cookie` and `Location` from the proxy hop are not copied.
 
 ### HTTParty
 

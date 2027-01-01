@@ -12,21 +12,21 @@ rescue LoadError => e
 end
 
 module RubyProxyHeaders
-  # Faraday adapter that copies x-proxymesh-* CONNECT response headers into Faraday response headers.
+  # Faraday adapter that merges proxy CONNECT response headers into Faraday response headers.
   # Use with {RubyProxyHeaders::NetHTTP.patch!}.
   #
   # faraday-net_http 3.4 and 3.5 perform the request in the private method
   # +request_with_wrapped_block+. This adapter does not override that method.
   # It uses the public +build_connection+ and +call+ methods.
   module FaradayAdapter
-    # Copies x-proxymesh-* CONNECT response headers onto the Faraday response.
+    # Copies CONNECT proxy response headers onto the Faraday response.
     class NetHttp < ::Faraday::Adapter::NetHttp
-      # Remembers the Net::HTTP instance so CONNECT proxy response headers can be copied later.
+      # Remembers the Net::HTTP instance so CONNECT proxy response headers can be merged later.
       def build_connection(env)
         super.tap { |http| Thread.current[:ruby_proxy_headers_faraday_http] = http }
       end
 
-      # Copies last proxy CONNECT x-proxymesh-* headers into the Faraday response when present.
+      # Merges last proxy CONNECT response headers into the Faraday response when present.
       def call(env)
         response = super
         http = Thread.current[:ruby_proxy_headers_faraday_http]
@@ -34,7 +34,7 @@ module RubyProxyHeaders
         if env[:response_headers] && headers
           headers.each do |key, value|
             next if value.nil?
-            next unless key.to_s.downcase.start_with?('x-proxymesh-')
+            next if %w[set-cookie location].include?(key.to_s.downcase)
 
             env[:response_headers][key] ||= value
           end
