@@ -1,6 +1,6 @@
 # Faraday
 
-[Faraday](https://lostisland.github.io/faraday/) 2.x with `faraday-net_http` 3.4 or 3.5. `RubyProxyHeaders::FaradayIntegration` builds a connection whose adapter merges CONNECT response headers into `response.headers`.
+[Faraday](https://lostisland.github.io/faraday/) 2.x with `faraday-net_http` 3.4 or 3.5. `RubyProxyHeaders::FaradayIntegration` builds a connection whose adapter merges CONNECT proxy response headers into `response.headers`. Hop headers such as `Set-Cookie` and `Location` from the proxy are not copied.
 
 Proxy header names are documented at <https://docs.proxymesh.com/>.
 

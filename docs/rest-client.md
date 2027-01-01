@@ -35,7 +35,7 @@ Make a GET request.
 
 - `url` (String) - Target URL
 - `options` (Hash):
-  - `:proxy` (String) - Proxy URL (required)
+  - `:proxy` (String) - Proxy URL (required). An `https://` URL sets `proxy_use_ssl` so CONNECT runs inside TLS.
   - `:proxy_headers` (Hash) - Headers to send to proxy
   - `:headers` (Hash) - Request headers
 

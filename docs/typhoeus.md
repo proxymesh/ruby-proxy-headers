@@ -29,6 +29,8 @@ puts response.body
 puts response.proxy_response_headers['X-ProxyMesh-IP']
 ```
 
+`get`, `post`, and `request` accept only `http` and `https` URLs. Other schemes raise `ArgumentError` before libcurl runs.
+
 `proxy_headers` are sent only to the proxy (`headeropt: :separate`). On HTTPS that is the CONNECT request. `headers:` is the origin request and is not copied onto CONNECT.
 
 `response.headers` stays the origin response. The CONNECT response, including `X-ProxyMesh-IP`, is `response.proxy_response_headers`. Lookup is case-insensitive.

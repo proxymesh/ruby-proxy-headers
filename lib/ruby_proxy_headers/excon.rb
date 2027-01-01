@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'uri'
+
 begin
   require 'excon'
 rescue LoadError => e
@@ -20,8 +22,13 @@ module RubyProxyHeaders
     # @param proxy_connect_headers [Hash] sent to the proxy during HTTPS CONNECT (Excon key: :ssl_proxy_headers)
     # @param excon_opts [Hash] merged into Excon.get / Excon.new options
     def get(url, proxy_url:, proxy_connect_headers: nil, **excon_opts)
+      proxy = normalize_proxy_url(proxy_url)
+      if URI.parse(proxy).scheme.to_s.downcase == 'https'
+        raise ArgumentError, 'Excon cannot open TLS to an https:// proxy; use an http:// proxy URL'
+      end
+
       opts = {
-        proxy: normalize_proxy_url(proxy_url),
+        proxy: proxy,
         ssl_proxy_headers: proxy_connect_headers,
         ssl_verify_peer: true
       }.merge(excon_opts)

@@ -84,9 +84,10 @@ module MockConnect
   class Proxy
     attr_reader :port, :connect_request, :error
 
-    def initialize
+    def initialize(extra_connect_headers: {})
       @connect_request = nil
       @error = nil
+      @extra_connect_headers = extra_connect_headers
       @tcp = TCPServer.new('127.0.0.1', 0)
       @port = @tcp.addr[1]
       @thread = Thread.new { accept_loop }
@@ -134,6 +135,9 @@ module MockConnect
       country = head[/^X-ProxyMesh-Country:\s*(.+)$/i, 1]
       response = +"HTTP/1.1 200 Connection established\r\nX-ProxyMesh-IP: 203.0.113.10\r\n"
       response << "X-ProxyMesh-Country-Echo: #{country.strip}\r\n" if country
+      @extra_connect_headers.each do |name, value|
+        response << "#{name}: #{value}\r\n"
+      end
       response << "\r\n"
       response
     end
@@ -176,14 +180,16 @@ module MockConnect
   # HTTPS proxy. Records the first TCP byte (a TLS handshake is 0x16) and the
   # CONNECT request after the proxy TLS handshake. Bytes after the CONNECT
   # response are forwarded raw because net-http continues the origin handshake
-  # on the underlying socket.
+  # on the underlying socket. Pass nested: true to keep the client TLS session
+  # after CONNECT, which is what HTTP.rb does when the proxy socket is TLS.
   class TlsProxy
     attr_reader :port, :connect_request, :first_byte, :error
 
-    def initialize
+    def initialize(nested: false)
       @connect_request = nil
       @first_byte = nil
       @error = nil
+      @nested = nested
       @tcp = TCPServer.new('127.0.0.1', 0)
       @port = @tcp.addr[1]
       @context = nil
@@ -234,7 +240,7 @@ module MockConnect
       target = head.lines.first.to_s.split[1].to_s
       host, _, port = target.rpartition(':')
       upstream = TCPSocket.new(host, Integer(port))
-      splice_raw(client, upstream)
+      splice_raw(@nested ? ssl : client, upstream)
     rescue StandardError => e
       @error ||= e
     ensure

@@ -19,7 +19,7 @@ module RubyProxyHeaders
   # +request_with_wrapped_block+. This adapter does not override that method.
   # It uses the public +build_connection+ and +call+ methods.
   module FaradayAdapter
-    # Copies CONNECT response headers onto the Faraday response.
+    # Copies CONNECT proxy response headers onto the Faraday response.
     class NetHttp < ::Faraday::Adapter::NetHttp
       # Remembers the Net::HTTP instance so CONNECT proxy response headers can be merged later.
       def build_connection(env)
@@ -34,6 +34,7 @@ module RubyProxyHeaders
         if env[:response_headers] && headers
           headers.each do |key, value|
             next if value.nil?
+            next if %w[set-cookie location].include?(key.to_s.downcase)
 
             env[:response_headers][key] ||= value
           end

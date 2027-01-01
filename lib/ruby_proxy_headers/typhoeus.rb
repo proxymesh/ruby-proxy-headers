@@ -33,6 +33,8 @@ module RubyProxyHeaders
   module Typhoeus
     # Parses the numeric status code from an HTTP status line in a CONNECT header block.
     HTTP_STATUS = %r{\AHTTP/\d+(?:\.\d+)?\s+(\d{3})\b}i
+    HTTP_SCHEMES = %w[http https].freeze
+    HTTP_PROTOCOLS = %i[http https].freeze
 
     class << self
       # GET via Typhoeus with proxy headers sent only on CONNECT.
@@ -47,7 +49,10 @@ module RubyProxyHeaders
 
       # Runs a Typhoeus request and parses proxy response headers from the CONNECT block.
       def request(method, url, proxy:, proxy_headers: {}, **options)
+        validate_http_url!(url)
         typhoeus_options = options.merge(proxy: proxy, method: method)
+        typhoeus_options[:protocols] = HTTP_PROTOCOLS
+        typhoeus_options[:redir_protocols] = HTTP_PROTOCOLS
         unless proxy_headers.empty?
           lines = proxy_headers.map do |name, value|
             RubyProxyHeaders.validate_header!(name, value)
@@ -64,6 +69,15 @@ module RubyProxyHeaders
       end
 
       private
+
+      def validate_http_url!(url)
+        scheme = URI.parse(url.to_s).scheme.to_s.downcase
+        return if HTTP_SCHEMES.include?(scheme)
+
+        raise ArgumentError, "URL scheme must be http or https, got #{scheme.inspect}"
+      rescue URI::InvalidURIError
+        raise ArgumentError, 'URL scheme must be http or https'
+      end
 
       def connect_headers(response, url, proxy)
         blocks = response.response_headers.to_s.split(/\r?\n\r?\n/).map(&:strip).select do |part|
