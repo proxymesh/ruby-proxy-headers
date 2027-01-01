@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `RubyProxyHeaders::Typhoeus` accepts only `http` and `https` URLs and pins libcurl protocols so `file://` and other schemes cannot bypass the proxy.
+- HTTP.rb and RestClient open TLS to an `https://` proxy before CONNECT, so proxy credentials are not sent in plaintext. Excon rejects `https://` proxy URLs because it cannot do that handshake.
+- The Faraday adapter copies only `x-proxymesh-*` CONNECT response headers onto `response.headers`. Headers such as `Set-Cookie` and `Location` from the proxy hop stay off the origin response.
+
 ## [0.3.0] - 2026-11-12
 
 ### Added

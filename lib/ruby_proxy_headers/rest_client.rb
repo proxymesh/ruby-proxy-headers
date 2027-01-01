@@ -31,6 +31,7 @@ module RubyProxyHeaders
         http = super
         headers = Thread.current[:ruby_proxy_headers_rest_client_headers]
         http.proxy_connect_request_headers = headers if headers&.any?
+        http.proxy_use_ssl = true if proxy_uri && proxy_uri.scheme == 'https'
         http
       end
     end

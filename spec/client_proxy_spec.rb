@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
+require 'ruby_proxy_headers/excon'
 require 'ruby_proxy_headers/faraday'
 require 'ruby_proxy_headers/http_gem'
 require 'ruby_proxy_headers/httparty'
@@ -99,6 +100,98 @@ RSpec.describe 'client CONNECT headers' do
   ensure
     proxy&.stop
     origin&.stop
+  end
+
+  it 'does not copy CONNECT Set-Cookie or Location onto Faraday origin headers' do
+    origin = MockConnect::Origin.new
+    proxy = MockConnect::Proxy.new(
+      extra_connect_headers: {
+        'Set-Cookie' => 'injected=1',
+        'Location' => 'https://evil.example/'
+      }
+    )
+    url = "https://127.0.0.1:#{origin.port}/resource"
+    proxy_url = "http://127.0.0.1:#{proxy.port}"
+    connection = RubyProxyHeaders::FaradayIntegration.connection(
+      proxy: proxy_url,
+      proxy_connect_headers: proxy_headers
+    ) do |builder|
+      builder.ssl.verify = false
+    end
+    response = connection.get(url)
+
+    expect(response.status).to eq(200)
+    expect(response.headers['X-ProxyMesh-IP']).to eq('203.0.113.10')
+    expect(response.headers['Set-Cookie']).to be_nil
+    expect(response.headers['Location']).to be_nil
+  ensure
+    proxy&.stop
+    origin&.stop
+  end
+
+  it 'opens TLS to an https:// proxy before CONNECT with HTTP.rb' do
+    origin = MockConnect::Origin.new
+    proxy = MockConnect::TlsProxy.new(nested: true)
+    url = "https://127.0.0.1:#{origin.port}/resource"
+    proxy_url = "https://user:secret@127.0.0.1:#{proxy.port}"
+    response = RubyProxyHeaders::HTTPGem.get(
+      url,
+      proxy: proxy_url,
+      proxy_headers: proxy_headers,
+      verify_ssl: false,
+      open_timeout: 5,
+      read_timeout: 5
+    )
+
+    expect(proxy.first_byte).to eq(0x16)
+    expect(proxy.connect_request).to start_with('CONNECT ')
+    expect(proxy.connect_request).to include('Proxy-Authorization: Basic ')
+    expect(response.code).to eq(200)
+    expect(response.body.to_s).to eq('origin-ok')
+    expect(response.proxy_response_headers['X-ProxyMesh-IP']).to eq('203.0.113.9')
+  ensure
+    proxy&.stop
+    origin&.stop
+  end
+
+  it 'opens TLS to an https:// proxy before CONNECT with RestClient' do
+    origin = MockConnect::Origin.new
+    proxy = MockConnect::TlsProxy.new
+    url = "https://127.0.0.1:#{origin.port}/resource"
+    proxy_url = "https://user:secret@127.0.0.1:#{proxy.port}"
+    response = RubyProxyHeaders::RestClient.get(
+      url,
+      proxy: proxy_url,
+      proxy_headers: proxy_headers,
+      verify_ssl: false,
+      open_timeout: 5,
+      read_timeout: 5
+    )
+
+    expect(proxy.first_byte).to eq(0x16)
+    expect(proxy.connect_request).to start_with('CONNECT ')
+    expect(response.code).to eq(200)
+    expect(response.body).to eq('origin-ok')
+    expect(response.proxy_response_headers['X-ProxyMesh-IP']).to eq('203.0.113.9')
+  ensure
+    proxy&.stop
+    origin&.stop
+  end
+
+  it 'rejects an https:// proxy URL for Excon instead of sending CONNECT in plaintext' do
+    proxy = MockConnect::Proxy.new
+    proxy_url = "https://user:secret@127.0.0.1:#{proxy.port}"
+
+    expect do
+      RubyProxyHeaders::ExconIntegration.get(
+        'https://127.0.0.1:9/resource',
+        proxy_url: proxy_url,
+        proxy_connect_headers: proxy_headers
+      )
+    end.to raise_error(ArgumentError, /https/i)
+    expect(proxy.connect_request).to be_nil
+  ensure
+    proxy&.stop
   end
 
   it 'reads X-ProxyMesh-IP for HTTParty' do

@@ -3,6 +3,7 @@
 require 'spec_helper'
 require 'ruby_proxy_headers/typhoeus'
 require 'timeout'
+require 'tmpdir'
 require_relative 'support/mock_connect_proxy'
 
 RSpec.describe RubyProxyHeaders::Typhoeus do
@@ -37,6 +38,8 @@ RSpec.describe RubyProxyHeaders::Typhoeus do
 
       expect(captured[:proxy]).to eq(proxy)
       expect(captured[:method]).to eq(:get)
+      expect(captured[:protocols]).to eq(%i[http https])
+      expect(captured[:redir_protocols]).to eq(%i[http https])
       expect(captured[:headeropt]).to eq(:separate)
       expect(captured[:headers]).to include('X-App-Secret' => 'should-not-leak')
       expect(captured[:proxyheader]).to be_a(::Ethon::Curl::Slist)
@@ -89,6 +92,22 @@ RSpec.describe RubyProxyHeaders::Typhoeus do
         )
       end.to raise_error(ArgumentError, /header value.*invalid/)
     end
+
+    it 'rejects file URLs before Typhoeus runs' do
+      expect(::Typhoeus::Request).not_to receive(:new)
+
+      expect do
+        described_class.get('file:///etc/passwd', proxy: proxy, proxy_headers: {})
+      end.to raise_error(ArgumentError, /scheme/i)
+    end
+
+    it 'rejects non-HTTP schemes before Typhoeus runs' do
+      expect(::Typhoeus::Request).not_to receive(:new)
+
+      expect do
+        described_class.get('dict://127.0.0.1:9/', proxy: proxy, proxy_headers: {})
+      end.to raise_error(ArgumentError, /scheme/i)
+    end
   end
 
   describe 'local CONNECT proxy' do
@@ -137,6 +156,27 @@ RSpec.describe RubyProxyHeaders::Typhoeus do
     ensure
       proxy_server&.stop
       origin&.stop
+    end
+
+    it 'does not read a local file when the URL is file://' do
+      proxy_server = MockConnect::Proxy.new
+      secret = File.join(Dir.tmpdir, "ruby-proxy-headers-#{Process.pid}.txt")
+      File.write(secret, 'local-secret')
+
+      expect do
+        Timeout.timeout(3) do
+          described_class.get(
+            "file://#{secret}",
+            proxy: "http://127.0.0.1:#{proxy_server.port}",
+            proxy_headers: {},
+            timeout: 2
+          )
+        end
+      end.to raise_error(ArgumentError, /scheme/i)
+      expect(proxy_server.connect_request).to be_nil
+    ensure
+      File.delete(secret) if secret && File.exist?(secret)
+      proxy_server&.stop
     end
   end
 end

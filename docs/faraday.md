@@ -1,6 +1,6 @@
 # Faraday
 
-[Faraday](https://lostisland.github.io/faraday/) 2.x with `faraday-net_http` 3.4 or 3.5. `RubyProxyHeaders::FaradayIntegration` builds a connection whose adapter merges CONNECT response headers into `response.headers`.
+[Faraday](https://lostisland.github.io/faraday/) 2.x with `faraday-net_http` 3.4 or 3.5. `RubyProxyHeaders::FaradayIntegration` builds a connection whose adapter copies `x-proxymesh-*` CONNECT response headers into `response.headers`. Other CONNECT headers, including `Set-Cookie` and `Location`, are not copied.
 
 Proxy header names are documented at <https://docs.proxymesh.com/>.
 
@@ -26,4 +26,4 @@ response = conn.get('https://api.ipify.org?format=json')
 puts response.headers['X-ProxyMesh-IP']
 ```
 
-`proxy_connect_headers` are sent only on the CONNECT request. Origin headers are the normal Faraday request headers. When both sides use the same header name, the origin value is kept.
+`proxy_connect_headers` are sent only on the CONNECT request. Origin headers are the normal Faraday request headers. When both sides use the same `x-proxymesh-*` name, the origin value is kept.

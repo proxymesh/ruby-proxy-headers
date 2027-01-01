@@ -51,7 +51,7 @@ Create a client with proxy header support.
 **Parameters:**
 
 - `options` (Hash):
-  - `:proxy` (String) - Proxy URL (required)
+  - `:proxy` (String) - Proxy URL (required). An `https://` URL opens TLS to the proxy before CONNECT.
   - `:proxy_headers` (Hash) - Headers to send to proxy
 
 **Returns:** `ProxyClient`

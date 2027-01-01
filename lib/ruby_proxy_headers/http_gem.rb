@@ -2,6 +2,7 @@
 
 require 'delegate'
 require 'openssl'
+require 'socket'
 require 'uri'
 require_relative '../ruby_proxy_headers'
 
@@ -74,6 +75,18 @@ module RubyProxyHeaders
 
       private
 
+      # HTTP.rb wraps origin TLS with SSLSocket, which requires a File.
+      # This socket class handshakes TLS to the proxy, then exposes a local
+      # UNIX socket so CONNECT and origin TLS both ride inside that session.
+      def https_proxy_socket_class(verify_ssl)
+        verify = verify_ssl != false
+        Class.new do
+          define_singleton_method(:open) do |host, port|
+            HttpsProxySocket.open(host, port, verify: verify)
+          end
+        end
+      end
+
       def request(method, url, **options)
         options = @default_options.merge(options)
         unknown = options.keys - REQUEST_OPTIONS
@@ -97,6 +110,7 @@ module RubyProxyHeaders
           context.verify_mode = OpenSSL::SSL::VERIFY_NONE
           request_options[:ssl_context] = context
         end
+        request_options[:socket_class] = https_proxy_socket_class(options[:verify_ssl]) if proxy_uri.scheme == 'https'
 
         response = client.request(method, url, **request_options)
         # HTTP::Headers is not a Hash. Copy into HeaderMap so callers can
@@ -109,6 +123,54 @@ module RubyProxyHeaders
         ProxyResponse.new(response, mapped)
       end
     end
+
+    # TLS to an https:// proxy, presented as a local socket HTTP.rb can wrap.
+    class HttpsProxySocket
+      def self.open(host, port, verify:)
+        tcp = TCPSocket.open(host, port)
+        ssl = handshake(tcp, host, verify)
+        bridge(ssl)
+      rescue StandardError
+        tcp&.close unless tcp&.closed?
+        raise
+      end
+
+      def self.handshake(tcp, host, verify)
+        context = OpenSSL::SSL::SSLContext.new
+        if verify
+          context.set_params
+        else
+          context.verify_mode = OpenSSL::SSL::VERIFY_NONE
+        end
+        ssl = OpenSSL::SSL::SSLSocket.new(tcp, context)
+        ssl.sync_close = true
+        ssl.hostname = host
+        ssl.connect
+        ssl.post_connection_check(host) if verify
+        ssl
+      end
+
+      def self.bridge(ssl)
+        inner, app = UNIXSocket.pair
+        Thread.new { copy(inner, ssl) }
+        Thread.new { copy(ssl, inner) }
+        closer = app.method(:close)
+        app.define_singleton_method(:close) do
+          closer.call
+        ensure
+          ssl.close unless ssl.closed?
+          inner.close unless inner.closed?
+        end
+        app
+      end
+
+      def self.copy(src, dst)
+        IO.copy_stream(src, dst)
+      rescue IOError, SystemCallError, OpenSSL::SSL::SSLError
+        nil
+      end
+    end
+    private_constant :HttpsProxySocket
 
     # HTTP::Response plus +proxy_response_headers+.
     class ProxyResponse < SimpleDelegator
